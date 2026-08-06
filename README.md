@@ -18,7 +18,9 @@
   <img src="https://img.shields.io/badge/Java-ED8B00?style=flat-square&logo=openjdk&logoColor=white" />
   <img src="https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" />
+  <img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" />
   <img src="https://img.shields.io/badge/AWS-232F3E?style=flat-square&logo=amazonwebservices&logoColor=white" />
+  <img src="https://img.shields.io/badge/Bedrock-01A88D?style=flat-square&logo=amazonwebservices&logoColor=white" />
   <img src="https://img.shields.io/badge/Kafka-231F20?style=flat-square&logo=apachekafka&logoColor=white" />
   <img src="https://img.shields.io/badge/Terraform-844FBA?style=flat-square&logo=terraform&logoColor=white" />
 </p>
@@ -144,9 +146,27 @@ Same discipline as Lulo, an order of magnitude wider: event ordering, replay, an
 
 The AI thread in my work isn't new and it isn't a demo — it has been running in production for years, in exactly the kind of domain that punishes hand-waving: **regulated Colombian institutions**, where an answer cites a *radicado*, an *expediente*, and a normative corpus, and an oversight body can ask you why.
 
-**`ai-service`** (**Kotlin**) — where it started, in 2024. Recommendation and dispatch over LLMs, then the unglamorous half that makes it real: **tracing and observability**, **OpenTelemetry**, streaming responses, load testing.
+### `ai-service` — Kotlin, since 2024
 
-**`kb-rag-agent`** (**TypeScript**) — the current generation. Multi-tenant knowledge bases for organizations: document ingestion through **Textract**, retrieval scoped per tenant, per-organization agent configuration, SSE streaming that survives an ALB's idle timeout, and **evals** — because "the agent answered something" is not the same as "the agent answered correctly".
+Where the thread starts. Recommendation and dispatch over LLMs, and then the unglamorous half that makes it real: **tracing and observability**, **OpenTelemetry**, streaming responses, load testing. An AI feature is a distributed system with a stochastic component — it needs the same instruments as any other.
+
+### `kb-rag-agent` — the current generation
+
+Multi-tenant RAG on **AWS Bedrock** with **S3 Vectors** and serverless document processing. This is the one that has everything in it.
+
+**The part I care about most:** it's a **hexagonal architecture**, and the LLM lives on the outside. The domain — requirements, deadlines, control entities, criticality, competence routing, retrieval scope, document validity — is **pure, typed TypeScript with unit tests and zero AWS imports**. Retrieval, Bedrock, DynamoDB, S3 and the external process API sit behind **ports**, implemented as adapters. Ten years of "make illegal states unrepresentable", pointed at agents.
+
+| | |
+|---|---|
+| 🧠 **Agents** | **Strands Agents SDK** over **Bedrock** (Amazon Nova). A graph — not a prompt chain: decision router, disambiguation node, and specialized classifier / case / writer / escalation / conversational agents behind a registry, configurable **per organization**. |
+| 📚 **Retrieval** | Bedrock Knowledge Bases behind a `kb-retriever` port, with **tenant-scoped retrieval as a domain type** — the filter is modeled, not stringly-typed in a query. |
+| 📄 **Ingestion** | **Python + boto3 Lambdas**: OCR through **Textract**, KB sync, and a dedicated ingestion-failure handler — because a pipeline without a failure path is a demo. |
+| 🏗️ **Infra** | **AWS CDK** in TypeScript, split by concern: Bedrock, DocumentProcessing, DynamoDB, **Guardrails**, Monitoring, Security, ECS Fargate. |
+| 🔭 **Observability** | **OpenTelemetry** traces + metrics (OTLP, Prometheus), `pino`, and a **cost table with a usage recorder** — token spend is a first-class metric, not a monthly surprise. |
+| ✅ **Evals** | **LLM-as-judge** with scoring, fixtures and concurrency, running in **GitHub Actions**, reporting to Discord, with regression reports committed to the repo. Plus golden snapshot tests for rendered documents. |
+| 🌊 **Transport** | **Fastify** + **Zod** schemas, **SSE** streaming with heartbeats so a long agent run outlives the load balancer's idle timeout. |
+
+The test tree says the rest: `unit/` for the domain, `integration/` for the wiring, `golden/` for rendered output, `eval/` for the model. Four different questions, four different kinds of test.
 
 Most of what I've learned here is a restatement of the banking lesson:
 
@@ -198,6 +218,8 @@ No `null` sneaking through. No exception thrown three layers down and swallowed 
 
 Same idea, other dialects: `Either` and `Raise` in Kotlin, `cats-effect` and `fs2` in Scala, `Smithy4s` so the contract is generated rather than remembered, and Haskell and F# for the times I wanted to learn the idea somewhere it couldn't be diluted.
 
+And it's the same idea that makes agents survivable. In the RAG system above, the model is the *least* trustworthy component in the stack — so it goes on the outside, behind a port, and the domain stays pure and typed. **A non-deterministic dependency is still just a dependency.** Functional architecture had an answer for those long before anyone called them agents.
+
 ---
 
 ## Learning in public
@@ -222,7 +244,7 @@ If you're a Kotlin dev who's been eyeing Arrow and wondering whether it's worth 
 | **Daily driver** | Scala 3 · Kotlin · TypeScript · Java |
 | **Reach for often** | Rust · Python · Go |
 | **Love language** | Arrow-kt · cats-effect · fs2 · Haskell · F# |
-| **AI in production** | RAG over regulated corpora · multi-tenant retrieval · agent orchestration · evals · OpenTelemetry tracing · Textract ingestion · Claude Agent SDK · MCP |
+| **AI in production** | AWS Bedrock (Knowledge Bases, Guardrails, Nova) · S3 Vectors · Strands Agents SDK · Claude Agent SDK · MCP · agent graphs & routing · multi-tenant RAG · Textract ingestion · LLM-as-judge evals · token-cost accounting |
 | **Data & events** | DynamoDB · Kafka · Kinesis · PostgreSQL · RabbitMQ |
 | **Cloud & ops** | AWS (multi-region) · ECS Fargate · Terraform · AWS CDK · GitHub Actions · Datadog |
 | **Contracts** | Smithy / Smithy4s · gRPC · GraphQL · Pkl |
